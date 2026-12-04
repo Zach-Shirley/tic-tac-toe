@@ -4,7 +4,7 @@
 
 A dark, neon-noir take on the classic: Classic 3×3 and **Ultimate** tic-tac-toe (nine boards in one). Play a bot at three levels or pass the screen to a friend.
 
-**Play:** https://tic-tac-toe-neon.vercel.app · also in the [Foundry Arcade](https://foundry-arcade.vercel.app)
+**Play:** https://zach-shirley.github.io/tic-tac-toe/ · also in the [Foundry Arcade](https://foundry-arcade.vercel.app)
 
 ![Ultimate tic-tac-toe on a phone](docs/screenshot.png)
 
