@@ -25,7 +25,8 @@ let state: State;
 let history: State[] = [];
 let busy = false;
 let humanSide: P | null = 'X';        // null = hot-seat
-let session = { w: 0, l: 0, d: 0 };
+let session = { w: 0, l: 0, d: 0, x: 0, o: 0 };
+let recorded: { key: string; field: 'w' | 'l' | 'd' | null; sess: 'w' | 'l' | 'd' | 'x' | 'o' } | null = null;
 let botTimer = 0;
 let gameOverHandled = false;
 let firstPlayer: P = 'X';
@@ -41,7 +42,8 @@ function banner(text: string, color = '#fff') {
 function newGame(keepScore = true) {
   clearTimeout(botTimer); busy = false; history = []; gameOverHandled = false;
   humanSide = settings.opp === 'friend' ? null : settings.side;
-  if (!keepScore) session = { w: 0, l: 0, d: 0 };
+  if (!keepScore) session = { w: 0, l: 0, d: 0, x: 0, o: 0 };
+  recorded = null;
   firstPlayer = 'X';
   state = settings.mode === 'classic' ? { kind: 'classic', s: newClassic('X') } : { kind: 'ultimate', s: newUltimate('X') };
   render(-1);
@@ -85,9 +87,13 @@ function finish() {
   const r = resultOf()!;
   const key = statKey(); const st = stats[key] ?? { w: 0, l: 0, d: 0 };
   if (humanSide) {
-    if (r === 'draw') { st.d++; session.d++; } else if (r === humanSide) { st.w++; session.w++; } else { st.l++; session.l++; }
+    const f = r === 'draw' ? 'd' : r === humanSide ? 'w' : 'l';
+    st[f]++; session[f]++; recorded = { key, field: f, sess: f };
     stats[key] = st; localStorage.setItem(TKEY, JSON.stringify(stats));
-  } else if (r === 'draw') session.d++;
+  } else {
+    const f = r === 'draw' ? 'd' : r === 'X' ? 'x' : 'o';
+    session[f]++; recorded = { key, field: null, sess: f };
+  }
   setStatus();
   if (r === 'draw') { play('draw'); banner('Draw', '#cfc8ff'); }
   else if (humanSide && r !== humanSide) { play('lose'); banner(`${r} wins`, r === 'X' ? '#ff7a9a' : '#6fdcff'); }
@@ -109,16 +115,17 @@ function setStatus() {
     statusEl.innerHTML = `<span class="dot ${p}"></span> ${who}${extra}`;
   }
   const s = session;
-  $('score').textContent = humanSide ? `W ${s.w} · D ${s.d} · L ${s.l}` : `Draws ${s.d}`;
+  $('score').textContent = humanSide ? `W ${s.w} · D ${s.d} · L ${s.l}` : `X ${s.x} · O ${s.o} · D ${s.d}`;
   $('undo').toggleAttribute('disabled', history.length === 0 || busy);
 }
 
 function render(lastIdx: number) {
+  const focusedI = (document.activeElement as HTMLElement | null)?.closest?.('.cell')?.getAttribute('data-i') ?? null;
   const canPlayNow = !resultOf() && !isBot(turnOf());
   if (state.kind === 'classic') {
     const s = state.s;
     boardEl.className = 'board'; boardEl.style.removeProperty('--n');
-    boardEl.innerHTML = s.board.map((c, i) => `<button class="cell${s.line?.includes(i) ? ' win' : ''}${i === lastIdx ? ' last' : ''}" data-i="${i}" data-r="${Math.floor(i / 3)}" data-c="${i % 3}" ${c || !canPlayNow ? 'disabled' : ''} aria-label="Square ${i + 1}${c ? ', ' + c : ', empty'}">${c ? markSvg(c, 'mark', i === lastIdx) : ''}</button>`).join('')
+    boardEl.innerHTML = s.board.map((c, i) => `<button class="cell${s.line?.includes(i) ? ' win' : ''}${i === lastIdx ? ' last' : ''}${c || !canPlayNow ? ' off' : ''}" data-i="${i}" data-r="${Math.floor(i / 3)}" data-c="${i % 3}" ${c || !canPlayNow ? 'aria-disabled="true"' : ''} aria-label="Square ${i + 1}${c ? ', ' + c : ', empty'}">${c ? markSvg(c, 'mark', i === lastIdx) : ''}</button>`).join('')
       + (s.line ? lineSvg(s.line) : '');
   } else {
     const s = state.s;
@@ -133,7 +140,7 @@ function render(lastIdx: number) {
       for (let p = 0; p < 9; p++) {
         const i = b * 9 + p, c = s.cells[i];
         const r = Math.floor(b / 3) * 3 + Math.floor(p / 3), col = (b % 3) * 3 + (p % 3);
-        html += `<button class="cell${i === lastIdx ? ' last' : ''}" data-i="${i}" data-r="${r}" data-c="${col}" ${legalSet.has(i) ? '' : 'disabled'} aria-label="Board ${b + 1} square ${p + 1}${c ? ', ' + c : ', empty'}">${c ? markSvg(c, 'mark', i === lastIdx) : ''}</button>`;
+        html += `<button class="cell${i === lastIdx ? ' last' : ''}${legalSet.has(i) ? '' : ' off'}" data-i="${i}" data-r="${r}" data-c="${col}" ${legalSet.has(i) ? '' : 'aria-disabled="true"'} aria-label="Board ${b + 1} square ${p + 1}${c ? ', ' + c : ', empty'}">${c ? markSvg(c, 'mark', i === lastIdx) : ''}</button>`;
       }
       if (m === 'X' || m === 'O') html += markSvg(m, 'big', Math.floor(lastIdx / 9) === b);
       html += '</div>';
@@ -141,6 +148,7 @@ function render(lastIdx: number) {
     if (s.metaLine) html += lineSvg(s.metaLine);
     boardEl.innerHTML = html;
   }
+  if (focusedI !== null) boardEl.querySelector<HTMLElement>(`.cell[data-i="${focusedI}"]`)?.focus();
   setStatus();
 }
 
@@ -152,7 +160,7 @@ function lineSvg(line: number[]) {
 
 boardEl.addEventListener('click', e => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.cell');
-  if (!btn || btn.disabled || busy) return;
+  if (!btn || busy) return;
   unlock(); tryPlay(Number(btn.dataset.i));
 });
 function tryPlay(i: number) {
@@ -162,7 +170,7 @@ function tryPlay(i: number) {
 
 // keyboard: arrows move focus across the grid, Enter/Space (native button) plays, 1-9 plays classic squares
 window.addEventListener('keydown', e => {
-  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape' && !$('how').hidden) $('how').hidden = true; return; }
+  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('app').hidden) $('menu').hidden = true; } return; }
   const dirs: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   const act = document.activeElement as HTMLElement | null;
   if (e.key in dirs) {
@@ -170,12 +178,11 @@ window.addEventListener('keydown', e => {
     const n = state.kind === 'classic' ? 3 : 9;
     let r = 0, c = 0;
     if (act?.classList.contains('cell')) { r = Number(act.dataset.r); c = Number(act.dataset.c); }
-    else { const first = boardEl.querySelector<HTMLElement>('.cell:not(:disabled)'); if (first) { first.focus(); return; } }
+    else { const first = boardEl.querySelector<HTMLElement>('.cell:not(.off)') ?? boardEl.querySelector<HTMLElement>('.cell'); if (first) { first.focus(); return; } }
     for (let step = 0; step < n; step++) {
       r = (r + dirs[e.key][0] + n) % n; c = (c + dirs[e.key][1] + n) % n;
       const target = boardEl.querySelector<HTMLElement>(`.cell[data-r="${r}"][data-c="${c}"]`);
-      if (target && !(target as HTMLButtonElement).disabled) { target.focus(); break; }
-      if (state.kind === 'classic') break;
+      if (target) { target.focus(); break; }
     }
     return;
   }
@@ -187,6 +194,11 @@ window.addEventListener('keydown', e => {
 function undo() {
   if (!history.length || busy) return;
   clearTimeout(botTimer);
+  if (recorded) {
+    // taking back a finished game removes it from the record
+    if (recorded.field) { const st = stats[recorded.key]; st[recorded.field] = Math.max(0, st[recorded.field] - 1); localStorage.setItem(TKEY, JSON.stringify(stats)); }
+    session[recorded.sess] = Math.max(0, session[recorded.sess] - 1); recorded = null;
+  }
   // go back to a position where a human is to move
   let prev: State | undefined;
   do { prev = history.pop(); } while (prev && history.length && isBot(prev.s.turn));
@@ -211,6 +223,7 @@ function refreshMenu() {
   syncs.forEach(f => f());
   $('hard-btn').textContent = settings.mode === 'classic' ? 'Unbeatable' : 'Hard';
   $('side-wrap').hidden = settings.opp === 'friend';
+  $('play').textContent = $('app').hidden ? 'Play' : 'New game with these settings';
   const st = stats[statKey()];
   $('records').textContent = settings.opp === 'friend' ? 'Hot-seat: pass the device back and forth.' : st ? `Your record here: ${st.w} won · ${st.d} drawn · ${st.l} lost` : 'No games against this bot yet.';
   const pr = getPrefs();
@@ -218,7 +231,8 @@ function refreshMenu() {
   $('hint-sound').setAttribute('aria-pressed', String(pr.music || pr.sfx));
   localStorage.setItem(SKEY, JSON.stringify(settings));
 }
-function openMenu() { refreshMenu(); $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
+function openMenu() { refreshMenu(); $('resume').hidden = $('app').hidden; $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
+$('resume').addEventListener('click', () => { $('menu').hidden = true; });
 $('play').addEventListener('click', () => {
   unlock(); play('click');
   $('menu').hidden = true; $('app').hidden = false;

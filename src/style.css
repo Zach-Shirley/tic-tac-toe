@@ -12,9 +12,9 @@
 .board { position: relative; width: min(94vw, 62dvh, 620px); aspect-ratio: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: 30px;
   background: linear-gradient(160deg, rgba(40, 32, 90, 0.55), rgba(10, 8, 28, 0.8)); border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), inset 0 0 60px rgba(139, 108, 255, 0.08); }
 .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: rgba(255, 255, 255, 0.04); cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; transition: background 0.15s, box-shadow 0.15s, transform 0.08s; }
-.cell:hover:not(:disabled) { background: rgba(255, 255, 255, 0.09); }
-.cell:active:not(:disabled) { transform: scale(0.96); }
-.cell:disabled { cursor: default; }
+.cell:hover:not(.off) { background: rgba(255, 255, 255, 0.09); }
+.cell:active:not(.off) { transform: scale(0.96); }
+.cell.off { cursor: default; }
 .cell:focus-visible { outline: 3px solid var(--a2); outline-offset: 2px; z-index: 2; }
 .mark { width: 66%; height: 66%; overflow: visible; }
 .mark path, .mark circle { fill: none; stroke-width: 11; stroke-linecap: round; }
