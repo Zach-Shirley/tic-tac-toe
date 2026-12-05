@@ -4,9 +4,9 @@ import { play, unlock, getPrefs, setMusic, setSfx } from './audio-game';
 
 type Mode = 'classic' | 'ultimate';
 type Opp = Level | 'friend';
-interface Settings { mode: Mode; opp: Opp; side: P }
+interface Settings { mode: Mode; opp: Opp; side: P; theme: 'neon' | 'ember' | 'mint' }
 const SKEY = 'tictactoe.settings', TKEY = 'tictactoe.stats';
-const settings: Settings = { mode: 'classic', opp: 'hard', side: 'X', ...JSON.parse(localStorage.getItem(SKEY) || '{}') };
+const settings: Settings = { mode: 'classic', opp: 'hard', side: 'X', theme: 'neon', ...JSON.parse(localStorage.getItem(SKEY) || '{}') };
 type Stat = { w: number; l: number; d: number };
 const stats: Record<string, Stat> = JSON.parse(localStorage.getItem(TKEY) || '{}');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -171,6 +171,7 @@ function tryPlay(i: number) {
 // keyboard: arrows move focus across the grid, Enter/Space (native button) plays, 1-9 plays classic squares
 window.addEventListener('keydown', e => {
   if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('app').hidden) $('menu').hidden = true; } return; }
+  if (e.key === 'Escape' && !$('app').hidden) { e.preventDefault(); openMenu(); return; }
   const dirs: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   const act = document.activeElement as HTMLElement | null;
   if (e.key in dirs) {
@@ -218,9 +219,10 @@ function seg(id: string, key: keyof Settings) {
   });
   return sync;
 }
-const syncs = [seg('seg-mode', 'mode'), seg('seg-opp', 'opp'), seg('seg-side', 'side')];
+const syncs = [seg('seg-mode', 'mode'), seg('seg-opp', 'opp'), seg('seg-side', 'side'), seg('seg-theme', 'theme')];
 function refreshMenu() {
   syncs.forEach(f => f());
+  document.documentElement.dataset.theme = settings.theme;
   $('hard-btn').textContent = settings.mode === 'classic' ? 'Unbeatable' : 'Hard';
   $('side-wrap').hidden = settings.opp === 'friend';
   $('play').textContent = $('app').hidden ? 'Play' : 'New game with these settings';
