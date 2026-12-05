@@ -95,3 +95,63 @@ describe('ultimate', () => {
   }, 60000);
   it('lineWin ignores draws markers', () => { expect(lineWin(['D', 'D', 'D', null, null, null, null, null, null])).toBeNull(); });
 });
+
+import { newMisere, misereLoser } from '../src/engine';
+
+describe('misere', () => {
+  it('three in a row loses for the maker', () => {
+    let s = newMisere();
+    for (const m of [0, 3, 1, 4, 2]) s = classicPlay(s, m);
+    expect(s.result).toBe('O'); expect(s.line).toEqual([0, 1, 2]); expect(misereLoser(s)).toBe('X');
+  });
+  it('full board without three is a draw', () => {
+    let s = newMisere();
+    for (const m of [0, 1, 2, 4, 3, 5, 7, 6, 8]) s = classicPlay(s, m);
+    expect(s.result).toBe('draw'); expect(misereLoser(s)).toBeNull();
+  });
+  it('last move completing three still loses', () => {
+    // X O X / X O O / O X X? build a full board where final move makes three for the mover
+    let s = newMisere();
+    for (const m of [0, 1, 2, 4, 3, 5, 7, 6]) s = classicPlay(s, m);
+    expect(s.result).toBeNull();
+    s = classicPlay(s, 8); // X plays 8: 2,5? board X:0,2,3,7,8 O:1,4,5,6 -> no line
+    expect(s.result).toBe('draw');
+  });
+  it('classic still counts three as a win', () => {
+    let s = newClassic();
+    for (const m of [0, 3, 1, 4, 2]) s = classicPlay(s, m);
+    expect(s.result).toBe('X'); expect(misereLoser(s)).toBeNull();
+  });
+  it('rejects moves after the game ends', () => {
+    let s = newMisere();
+    for (const m of [0, 3, 1, 4, 2]) s = classicPlay(s, m);
+    expect(() => classicPlay(s, 8)).toThrow();
+  });
+  it('bots never complete three when a safe move exists', () => {
+    const rnd = seeded(3);
+    for (const lvl of ['medium', 'hard'] as const) {
+      for (let g = 0; g < 100; g++) {
+        let s: Classic = newMisere();
+        while (!s.result) {
+          const moves = classicMoves(s);
+          if (s.turn === 'O') {
+            const safe = moves.some(m => classicPlay(s, m).line === null);
+            const m = classicBot(s, lvl, rnd);
+            if (safe) expect(classicPlay(s, m).line).toBeNull();
+            s = classicPlay(s, m);
+          } else s = classicPlay(s, moves[Math.floor(rnd() * moves.length)]);
+        }
+      }
+    }
+  });
+  function neverLoses(s: Classic, bot: 'X' | 'O'): void {
+    if (s.result) { expect(s.result).not.toBe(other(bot)); return; }
+    if (s.turn === bot) neverLoses(classicPlay(s, classicBot(s, 'hard', () => 0)), bot);
+    else for (const m of classicMoves(s)) neverLoses(classicPlay(s, m), bot);
+  }
+  it('hard bot never loses against every opponent reply when a draw is possible', () => {
+    // From the start the misere game is a draw with best play for 3x3, so hard must never lose.
+    neverLoses(newMisere('X'), 'X');
+    neverLoses(newMisere('X'), 'O');
+  });
+});

@@ -14,22 +14,27 @@ export function lineWin(b: readonly (string | null)[]): { p: P; line: number[] }
 }
 
 // ---------- classic ----------
-export interface Classic { board: Cell[]; turn: P; result: P | 'draw' | null; line: number[] | null; last: number }
-export const newClassic = (first: P = 'X'): Classic => ({ board: Array(9).fill(null), turn: first, result: null, line: null, last: -1 });
+/** `misere`: making three in a row LOSES. `result` is still the winner (the other player); `line` is the offending three. */
+export interface Classic { board: Cell[]; turn: P; result: P | 'draw' | null; line: number[] | null; last: number; misere?: boolean }
+export const newClassic = (first: P = 'X', misere = false): Classic => ({ board: Array(9).fill(null), turn: first, result: null, line: null, last: -1, ...(misere ? { misere: true } : {}) });
+export const newMisere = (first: P = 'X'): Classic => newClassic(first, true);
+/** The player who made three in a misere game (and so lost), else null. */
+export const misereLoser = (s: Classic): P | null => (s.misere && s.line && s.result && s.result !== 'draw' ? other(s.result) : null);
 export const classicMoves = (s: Classic): number[] => (s.result ? [] : s.board.flatMap((c, i) => (c ? [] : [i])));
 export function classicPlay(s: Classic, i: number): Classic {
   if (s.result || s.board[i]) throw new Error('illegal move');
   const board = s.board.slice(); board[i] = s.turn;
   const w = lineWin(board);
   const full = board.every(Boolean);
-  return { board, turn: other(s.turn), result: w ? w.p : full ? 'draw' : null, line: w ? w.line : null, last: i };
+  const result: Classic['result'] = w ? (s.misere ? other(w.p) : w.p) : full ? 'draw' : null;
+  return { ...s, board, turn: other(s.turn), result, line: w ? w.line : null, last: i };
 }
 
 const memo = new Map<string, number>();
 function minimax(s: Classic, me: P, depth: number): number {
   const ply = s.board.filter(Boolean).length;
   if (s.result) return s.result === 'draw' ? 0 : s.result === me ? 20 - ply : ply - 20;
-  const key = s.board.map(c => c ?? '-').join('') + me;
+  const key = s.board.map(c => c ?? '-').join('') + me + (s.misere ? 'm' : '');
   const hit = memo.get(key); if (hit !== undefined) return hit;
   const scores = classicMoves(s).map(m => minimax(classicPlay(s, m), me, depth + 1));
   const v = s.turn === me ? Math.max(...scores) : Math.min(...scores);
@@ -52,6 +57,7 @@ const pick = <T,>(a: T[], rnd: () => number) => a[Math.floor(rnd() * a.length)];
 
 export function classicBot(s: Classic, level: Level, rnd: () => number = Math.random): number {
   const moves = classicMoves(s);
+  if (s.misere) return misereBot(s, level, rnd);
   if (level === 'hard') {
     const sc = classicScores(s); const best = Math.max(...sc.map(x => x.score));
     return pick(sc.filter(x => x.score === best).map(x => x.move), rnd);
@@ -69,6 +75,27 @@ export function classicBot(s: Classic, level: Level, rnd: () => number = Math.ra
   const corners = [0, 2, 6, 8].filter(i => s.board[i] === null);
   if (corners.length) return pick(corners, rnd);
   return pick(moves, rnd);
+}
+
+/** Misere bots. Hard = exact minimax (never loses when a draw is possible). */
+function misereBot(s: Classic, level: Level, rnd: () => number): number {
+  const moves = classicMoves(s);
+  if (level === 'hard') {
+    const sc = classicScores(s); const best = Math.max(...sc.map(x => x.score));
+    return pick(sc.filter(x => x.score === best).map(x => x.move), rnd);
+  }
+  const makesThree = (m: number) => classicPlay(s, m).line !== null;
+  const safe = moves.filter(m => !makesThree(m));
+  if (level === 'easy') return pick(safe.length && rnd() < 0.6 ? safe : moves, rnd);
+  // medium: never completes three if it can help it; prefers moves that leave the opponent fewer safe replies
+  const pool = safe.length ? safe : moves;
+  const score = (m: number) => {
+    const n = classicPlay(s, m);
+    if (n.result) return -1;
+    return classicMoves(n).filter(r => classicPlay(n, r).line === null).length;
+  };
+  const best = Math.min(...pool.map(score));
+  return pick(pool.filter(m => score(m) === best), rnd);
 }
 
 // ---------- ultimate ----------

@@ -1,8 +1,8 @@
 import './style.css';
-import { type P, type Level, type Classic, type Ultimate, other, newClassic, classicPlay, classicBot, classicMoves, newUltimate, ultPlay, ultBot, ultMoves } from './engine';
+import { type P, type Level, type Classic, type Ultimate, other, newClassic, newMisere, misereLoser, classicPlay, classicBot, classicMoves, newUltimate, ultPlay, ultBot, ultMoves } from './engine';
 import { play, unlock, getPrefs, setMusic, setSfx } from './audio-game';
 
-type Mode = 'classic' | 'ultimate';
+type Mode = 'classic' | 'ultimate' | 'misere';
 type Opp = Level | 'friend';
 interface Settings { mode: Mode; opp: Opp; side: P; theme: 'neon' | 'ember' | 'mint' }
 const SKEY = 'tictactoe.settings', TKEY = 'tictactoe.stats';
@@ -45,7 +45,7 @@ function newGame(keepScore = true) {
   if (!keepScore) session = { w: 0, l: 0, d: 0, x: 0, o: 0 };
   recorded = null;
   firstPlayer = 'X';
-  state = settings.mode === 'classic' ? { kind: 'classic', s: newClassic('X') } : { kind: 'ultimate', s: newUltimate('X') };
+  state = settings.mode === 'classic' ? { kind: 'classic', s: newClassic('X') } : settings.mode === 'misere' ? { kind: 'classic', s: newMisere('X') } : { kind: 'ultimate', s: newUltimate('X') };
   render(-1);
   maybeBot();
 }
@@ -95,7 +95,13 @@ function finish() {
     session[f]++; recorded = { key, field: null, sess: f };
   }
   setStatus();
+  const ml = state.kind === 'classic' ? misereLoser(state.s) : null;
   if (r === 'draw') { play('draw'); banner('Draw', '#cfc8ff'); }
+  else if (ml) {
+    const col = r === 'X' ? '#ff7a9a' : '#6fdcff';
+    if (humanSide && r !== humanSide) play('lose'); else play('win');
+    banner(humanSide ? (ml === humanSide ? 'You made three!' : 'Bot made three!') : `${ml} made three and loses`, col);
+  }
   else if (humanSide && r !== humanSide) { play('lose'); banner(`${r} wins`, r === 'X' ? '#ff7a9a' : '#6fdcff'); }
   else { play('win'); banner(humanSide ? 'You win!' : `${r} wins!`, r === 'X' ? '#ff7a9a' : '#6fdcff'); }
   $('undo').toggleAttribute('disabled', history.length === 0);
@@ -105,11 +111,13 @@ function setStatus() {
   const r = resultOf();
   if (r) {
     statusEl.className = 'pill status';
-    statusEl.innerHTML = r === 'draw' ? 'Draw — tap Restart' : `<span class="dot ${r}"></span> ${humanSide ? (r === humanSide ? 'You win' : settings.opp === 'friend' ? '' : 'Bot wins') : r + ' wins'}`;
+    const ml = state.kind === 'classic' ? misereLoser(state.s) : null;
+    statusEl.innerHTML = r === 'draw' ? 'Draw — tap Restart' : ml ? `<span class="dot ${r}"></span> ${ml} made three and loses` : `<span class="dot ${r}"></span> ${humanSide ? (r === humanSide ? 'You win' : settings.opp === 'friend' ? '' : 'Bot wins') : r + ' wins'}`;
   } else {
     const p = turnOf();
     const who = humanSide === null ? `${p} to play` : isBot(p) ? 'Bot is thinking' : 'Your move';
     let extra = '';
+    if (settings.mode === 'misere') extra = ' · avoid three';
     if (state.kind === 'ultimate') extra = state.s.next >= 0 ? ` · board ${state.s.next + 1}` : ' · play anywhere';
     statusEl.className = 'pill status' + (busy ? ' thinking' : '');
     statusEl.innerHTML = `<span class="dot ${p}"></span> ${who}${extra}`;
@@ -223,7 +231,7 @@ const syncs = [seg('seg-mode', 'mode'), seg('seg-opp', 'opp'), seg('seg-side', '
 function refreshMenu() {
   syncs.forEach(f => f());
   document.documentElement.dataset.theme = settings.theme;
-  $('hard-btn').textContent = settings.mode === 'classic' ? 'Unbeatable' : 'Hard';
+  $('hard-btn').textContent = settings.mode === 'ultimate' ? 'Hard' : 'Unbeatable';
   $('side-wrap').hidden = settings.opp === 'friend';
   $('play').textContent = $('app').hidden ? 'Play' : 'New game with these settings';
   const st = stats[statKey()];

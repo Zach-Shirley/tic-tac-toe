@@ -25,7 +25,7 @@
         <button class="btn" id="restart" type="button">↻ Restart</button>
         <button class="btn" id="hint-sound" type="button" aria-pressed="true" aria-label="Toggle sound">♪</button>
       </footer>
-      <p class="keys">Arrow keys move · Enter or Space plays · 1–9 in classic</p>
+      <p class="keys">Arrow keys move · Enter or Space plays · 1–9 in classic and misère</p>
     </main>
     <div class="banner" id="banner" aria-hidden="true"></div>
 
@@ -37,6 +37,7 @@
         <div class="seg" id="seg-mode">
           <button type="button" data-v="classic" aria-pressed="true">Classic</button>
           <button type="button" data-v="ultimate" aria-pressed="false">Ultimate</button>
+          <button type="button" data-v="misere" aria-pressed="false">Misère</button>
         </div>
         <div class="label">Opponent</div>
         <div class="seg" id="seg-opp">
@@ -74,6 +75,7 @@
         <h2>How to play</h2>
         <ol class="how">
           <li><b>Classic:</b> take turns placing X and O. Three in a row wins.</li>
+          <li><b>Misère:</b> classic board, reversed. Making three in a row makes you lose. A full board is a draw.</li>
           <li><b>Ultimate:</b> nine small boards make one big one. Where you play inside a small board decides which small board your opponent must play next.</li>
           <li>Win a small board to claim it. Three claimed boards in a row win the game.</li>
           <li>If you are sent to a board that is already claimed or full, you may play anywhere.</li>
