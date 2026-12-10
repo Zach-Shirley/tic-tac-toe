@@ -13,8 +13,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 // shared gradients for the SVG marks
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <linearGradient id="gx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4f8b"/><stop offset="1" stop-color="#ff9a5a"/></linearGradient>
-  <linearGradient id="go" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4fd8ff"/><stop offset="1" stop-color="#7b6cff"/></linearGradient></defs></svg>`);
+  <linearGradient id="gx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--x1)"/><stop offset="1" style="stop-color:var(--x2)"/></linearGradient>
+  <linearGradient id="go" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--o1)"/><stop offset="1" style="stop-color:var(--o2)"/></linearGradient></defs></svg>`);
 
 const markSvg = (p: P, cls = 'mark', pop = false) => p === 'X'
   ? `<svg class="${cls} X${pop ? ' pop' : ''}" viewBox="0 0 100 100" aria-hidden="true"><path d="M22 22 L78 78"/><path d="M78 22 L22 78"/></svg>`
@@ -74,12 +74,14 @@ function maybeBot() {
   if (resultOf() || !isBot(turnOf())) { busy = false; return; }
   busy = true; setStatus();
   const delay = settings.mode === 'ultimate' && settings.opp === 'hard' ? 250 : 420;
-  botTimer = window.setTimeout(() => {
+  const think = () => {
+    if (!$('menu').hidden) { botTimer = window.setTimeout(think, 250); return; }
     const lvl = settings.opp as Level;
     const m = state.kind === 'classic' ? classicBot(state.s, lvl) : ultBot(state.s, lvl);
     busy = false;
     apply(m);
-  }, delay);
+  };
+  botTimer = window.setTimeout(think, delay);
 }
 
 function finish() {
@@ -112,7 +114,7 @@ function setStatus() {
   if (r) {
     statusEl.className = 'pill status';
     const ml = state.kind === 'classic' ? misereLoser(state.s) : null;
-    statusEl.innerHTML = r === 'draw' ? 'Draw — tap Restart' : ml ? `<span class="dot ${r}"></span> ${ml} made three and loses` : `<span class="dot ${r}"></span> ${humanSide ? (r === humanSide ? 'You win' : settings.opp === 'friend' ? '' : 'Bot wins') : r + ' wins'}`;
+    statusEl.innerHTML = r === 'draw' ? 'Draw — tap Restart' : ml ? `<span class="dot ${r}"></span> ${humanSide ? (ml === humanSide ? 'Three: you lose' : 'Three: you win') : `${r} wins`}` : `<span class="dot ${r}"></span> ${humanSide ? (r === humanSide ? 'You win' : settings.opp === 'friend' ? '' : 'Bot wins') : r + ' wins'}`;
   } else {
     const p = turnOf();
     const who = humanSide === null ? `${p} to play` : isBot(p) ? 'Bot is thinking' : 'Your move';
@@ -178,7 +180,7 @@ function tryPlay(i: number) {
 
 // keyboard: arrows move focus across the grid, Enter/Space (native button) plays, 1-9 plays classic squares
 window.addEventListener('keydown', e => {
-  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('app').hidden) $('menu').hidden = true; } return; }
+  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('app').hidden) closeMenu(); } return; }
   if (e.key === 'Escape' && !$('app').hidden) { e.preventDefault(); openMenu(); return; }
   const dirs: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   const act = document.activeElement as HTMLElement | null;
@@ -241,11 +243,20 @@ function refreshMenu() {
   $('hint-sound').setAttribute('aria-pressed', String(pr.music || pr.sfx));
   localStorage.setItem(SKEY, JSON.stringify(settings));
 }
-function openMenu() { refreshMenu(); $('resume').hidden = $('app').hidden; $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
-$('resume').addEventListener('click', () => { $('menu').hidden = true; });
+let snapshot: Pick<Settings, 'mode' | 'opp' | 'side'> | null = null;
+function openMenu() {
+  const live = !$('app').hidden;
+  if (live) snapshot = { mode: settings.mode, opp: settings.opp, side: settings.side };
+  refreshMenu(); $('resume').hidden = !live; $('menu').hidden = false; ($(live ? 'resume' : 'play') as HTMLElement).focus();
+}
+function closeMenu() {
+  if (snapshot) Object.assign(settings, snapshot);
+  snapshot = null; $('menu').hidden = true; localStorage.setItem(SKEY, JSON.stringify(settings));
+}
+$('resume').addEventListener('click', closeMenu);
 $('play').addEventListener('click', () => {
   unlock(); play('click');
-  $('menu').hidden = true; $('app').hidden = false;
+  snapshot = null; $('menu').hidden = true; $('app').hidden = false;
   newGame(false);
   localStorage.setItem('tictactoe.seenHow', '1');
 });
